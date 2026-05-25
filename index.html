@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="theme-color" content="#0a0805">
+  <title>Matra Meru</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=IM+Fell+English:ital@0;1&family=Cormorant+Garamond:ital,wght@0,300;0,400;1,300;1,400&family=Courier+Prime&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+
+  <!-- SPLASH SCREEN -->
+  <div id="splash">
+    <div class="splash-inner">
+      <div class="splash-formula">म + त्र + मे + रु</div>
+      <h1 class="splash-title">Matra Meru</h1>
+      <p class="splash-sub">मात्रामेरु</p>
+      <p class="splash-desc">Point your camera at a marked page.<br>The poem is already there.</p>
+      <button id="enter-btn" onclick="enterAR()">begin</button>
+      <div class="splash-credit">Origin of Silence · AR Installation</div>
+    </div>
+  </div>
+
+  <!-- AR VIEW -->
+  <div id="ar-view" class="hidden">
+    <video id="camera-feed" autoplay playsinline muted></video>
+    <canvas id="ar-canvas"></canvas>
+
+    <!-- HUD -->
+    <div id="hud">
+      <div id="hud-title">Matra Meru</div>
+      <div id="hud-status">scanning for marked page...</div>
+    </div>
+
+    <!-- Generation indicator -->
+    <div id="gen-indicator" class="hidden">
+      <div class="gen-inner">
+        <div class="gen-bar"><div id="gen-fill"></div></div>
+        <div id="gen-label">generation 1</div>
+      </div>
+    </div>
+
+    <!-- Poem overlay panel (appears after generation) -->
+    <div id="poem-panel" class="hidden">
+      <div class="poem-panel-inner">
+        <div class="poem-source-title" id="poem-book-title"></div>
+        <div class="poem-text" id="poem-text-display"></div>
+        <div class="poem-meta" id="poem-meta"></div>
+        <div class="poem-actions">
+          <button class="act-btn" onclick="regeneratePoem()">evolve again</button>
+          <button class="act-btn" onclick="sharePoem()">share</button>
+          <button class="act-btn ghost" onclick="closePoemPanel()">return</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Page selector (for pre-mapped pages) -->
+    <div id="page-selector" class="hidden">
+      <div class="page-sel-inner">
+        <div class="page-sel-title">select page</div>
+        <div id="page-list"></div>
+        <button class="act-btn ghost" onclick="closePageSelector()">cancel</button>
+      </div>
+    </div>
+
+    <!-- Manual trigger (fallback if no image tracking) -->
+    <div id="manual-controls">
+      <button id="scan-btn" onclick="manualScan()">
+        <span class="scan-icon">◉</span>
+        <span>scan page</span>
+      </button>
+      <button id="browse-btn" onclick="openPageSelector()">browse pages</button>
+    </div>
+
+  </div>
+
+  <!-- SCRIPTS -->
+   <script src="https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image.prod.js"></script>
+  <script src="js/pages.js"></script>
+  <script src="js/algorithm.js"></script>
+  <script src="js/renderer.js"></script>
+  <script src="js/ar.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

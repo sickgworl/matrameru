@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Matra Meru — Page Calibration Tool</title>
+  <style>
+    body { background: #111; color: #eee; font-family: 'Courier New', monospace; padding: 20px; }
+    h1 { font-size: 18px; margin-bottom: 8px; }
+    p  { font-size: 12px; opacity: 0.6; margin-bottom: 20px; }
+    #upload-area {
+      border: 1px dashed #444; padding: 30px; text-align: center;
+      cursor: pointer; margin-bottom: 20px; border-radius: 4px;
+    }
+    #upload-area:hover { border-color: #888; }
+    #page-canvas { max-width: 100%; border: 1px solid #333; display: none; }
+    #output { margin-top: 20px; }
+    #json-output {
+      background: #1a1a1a; padding: 16px; border-radius: 4px;
+      font-size: 11px; line-height: 1.6; overflow-x: auto;
+      white-space: pre; max-height: 400px; overflow-y: auto;
+      border: 1px solid #333;
+    }
+    button {
+      background: #eee; color: #111; border: none;
+      padding: 8px 16px; cursor: pointer; font-family: monospace;
+      font-size: 12px; margin-right: 8px; margin-top: 12px;
+    }
+    #status { font-size: 12px; opacity: 0.5; margin: 8px 0; }
+    .word-overlay {
+      position: absolute; border: 1px solid rgba(139,26,26,0.6);
+      pointer-events: none;
+    }
+    #canvas-wrap { position: relative; display: inline-block; }
+    label { font-size: 12px; opacity: 0.7; display: block; margin-bottom: 6px; }
+    input[type=text] {
+      background: #1a1a1a; color: #eee; border: 1px solid #444;
+      padding: 6px 10px; font-family: monospace; font-size: 12px;
+      width: 300px; margin-bottom: 12px;
+    }
+  </style>
+</head>
+<body>
+
+<h1>Matra Meru — Page Calibration Tool</h1>
+<p>Upload a photo of a book page. Tesseract.js will extract word positions.<br>Copy the output JSON into pages.js.</p>
+
+<div id="upload-area" onclick="document.getElementById('file-input').click()">
+  click to upload page photo (JPG or PNG)
+  <input type="file" id="file-input" accept="image/*" style="display:none" onchange="processImage(event)">
+</div>
+
+<div>
+  <label>Page ID (e.g. ulysses-ch1)</label>
+  <input type="text" id="page-id" value="" placeholder="e.g. ulysses-ch1" oninput="if(currentWords.length) generateJSON(currentWords)">
+  <label>Book title</label>
+  <input type="text" id="book-title" value="" placeholder="e.g. Ulysses" oninput="if(currentWords.length) generateJSON(currentWords)">
+  <label>Author</label>
+  <input type="text" id="book-author" value="" placeholder="e.g. James Joyce" oninput="if(currentWords.length) generateJSON(currentWords)">
+  <label>Page reference</label>
+  <input type="text" id="page-ref" value="" placeholder="e.g. Episode 1" oninput="if(currentWords.length) generateJSON(currentWords)">
+  <label>Banned note</label>
+  <input type="text" id="banned-note" value="" placeholder="e.g. Banned in UK (1923) for obscenity" oninput="if(currentWords.length) generateJSON(currentWords)">
+</div>
+
+<div id="canvas-wrap">
+  <canvas id="page-canvas"></canvas>
+</div>
+
+<div id="status"></div>
+
+<div id="output" style="display:none">
+  <button onclick="copyOutput()">copy JSON</button>
+  <button onclick="downloadOutput()">download JSON</button>
+  <div id="json-output"></div>
+</div>
+
+<!-- Tesseract.js — runs OCR in-browser, no server needed -->
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+
+<script>
+let currentWords = [];
+let imgWidth = 0, imgHeight = 0;
+
+async function processImage(event) {
+  const file = event.target.files[0];
+  if (!file) return;
+
+  const status = document.getElementById('status');
+  const canvas = document.getElementById('page-canvas');
+  const ctx    = canvas.getContext('2d');
+  const output = document.getElementById('output');
+
+  status.textContent = 'loading image...';
+  output.style.display = 'none';
+
+  // Draw image to canvas
+  const img = new Image();
+  img.src = URL.createObjectURL(file);
+  await new Promise(r => img.onload = r);
+
+  canvas.width  = img.width;
+  canvas.height = img.height;
+  canvas.style.display = 'block';
+  ctx.drawImage(img, 0, 0);
+
+  imgWidth  = img.width;
+  imgHeight = img.height;
+
+  status.textContent = 'running OCR — this takes 5–15 seconds...';
+
+  try {
+    // Run Tesseract with word-level bounding boxes
+    const result = await Tesseract.recognize(
+      canvas,
+      'eng',
+      {
+        logger: m => {
+          if (m.status === 'recognizing text') {
+            status.textContent = `OCR progress: ${Math.round(m.progress * 100)}%`;
+          }
+        }
+      }
+    );
+
+    // Extract words with bounding boxes
+    const words = [];
+    result.data.words.forEach(word => {
+      const text = word.text.trim().replace(/[^a-zA-Z0-9'''\-]/g, '');
+      if (!text || text.length < 1) return;
+
+      const bbox = word.bbox;
+      words.push({
+        t: text,
+        // Normalize to 0–1 fractions of page dimensions
+        x: parseFloat((bbox.x0 / imgWidth).toFixed(4)),
+        y: parseFloat((bbox.y0 / imgHeight).toFixed(4)),
+        w: parseFloat(((bbox.x1 - bbox.x0) / imgWidth).toFixed(4)),
+        h: parseFloat(((bbox.y1 - bbox.y0) / imgHeight).toFixed(4))
+      });
+
+      // Draw bounding box overlay on canvas
+      ctx.strokeStyle = 'rgba(139,26,26,0.5)';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(bbox.x0, bbox.y0, bbox.x1 - bbox.x0, bbox.y1 - bbox.y0);
+    });
+
+    currentWords = words;
+    status.textContent = `found ${words.length} words`;
+    generateJSON(words);
+    output.style.display = 'block';
+
+  } catch (err) {
+    status.textContent = 'OCR failed: ' + err.message;
+    console.error(err);
+  }
+}
+
+function generateJSON(words) {
+  const id       = document.getElementById('page-id').value.trim();
+  const book     = document.getElementById('book-title').value.trim();
+  const author   = document.getElementById('book-author').value.trim();
+  const ref      = document.getElementById('page-ref').value.trim();
+  const banned   = document.getElementById('banned-note').value.trim();
+
+  const entry = {
+    id, book, author,
+    pageRef: ref,
+    bannedNote: banned || "add banned note here",
+    words
+  };
+
+  const json = JSON.stringify(entry, null, 2);
+  document.getElementById('json-output').textContent = json;
+}
+
+function copyOutput() {
+  const text = document.getElementById('json-output').textContent;
+  navigator.clipboard.writeText(text).then(() => {
+    document.getElementById('status').textContent = 'copied to clipboard';
+  });
+}
+
+function downloadOutput() {
+  const text = document.getElementById('json-output').textContent;
+  const blob = new Blob([text], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = (document.getElementById('page-id').value || 'page') + '.json';
+  a.click();
+}
+</script>
+</body>
+</html>
